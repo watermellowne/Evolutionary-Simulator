@@ -36,3 +36,28 @@ def wright_fisher(N, p0, generations, replicates=1, seed=None):
             trajectories[r, g] = freqs[0]
 
     return trajectories
+
+
+
+def fixation_status(trajectory):
+    """Return (status, generation) for one replicate.
+
+    status is "fixed" (p reached 1), "lost" (p reached 0) or
+    "segregating" (neither happened); generation is when it happened, or None.
+    """
+    trajectory = np.asarray(trajectory)
+    for g, p in enumerate(trajectory):
+        if p == 1.0:
+            return "fixed", g
+        if p == 0.0:
+            return "lost", g
+    return "segregating", None
+
+
+def summarize(trajectories):
+    """Status of every replicate, plus how many were fixed, lost or segregating."""
+    results = [fixation_status(t) for t in trajectories]
+    counts = {"fixed": 0, "lost": 0, "segregating": 0}
+    for status, _ in results:
+        counts[status] += 1
+    return results, counts
