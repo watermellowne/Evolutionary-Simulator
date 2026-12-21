@@ -1,0 +1,11 @@
+description: >
+  A population of 100 that starts growing exponentially 100 generations ago
+  and reaches 2000 today.
+time_units: generations
+demes:
+  - name: pop
+    epochs:
+      - end_time: 100
+        start_size: 100
+      - start_size: 100
+        end_size: 2000
