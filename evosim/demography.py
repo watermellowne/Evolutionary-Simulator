@@ -104,3 +104,56 @@ def simulate_demography(graph, p0, start_time=None, burn_in=100, seed=None):
         record()
 
     return times, freqs
+def plot_demography(times, freqs, title="Allele frequency per population", outfile=None):
+    """Plot the allele frequency of every population against time (generations ago).
+
+    Each population is drawn only while it exists, so splits and merges show up
+    as lines starting and stopping.
+    """
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    for name, f in freqs.items():
+        ax.plot(times, f, label=name, linewidth=1.2)
+
+    ax.invert_xaxis()  # the past on the left, today (0) on the right
+    ax.set_xlabel("Generations ago")
+    ax.set_ylabel("Allele frequency")
+    ax.set_ylim(-0.02, 1.02)
+    ax.set_title(title)
+    ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False)
+    fig.tight_layout()
+
+    if outfile:
+        fig.savefig(outfile, dpi=150)
+        plt.close(fig)
+    else:
+        plt.show()
+    return fig
+
+
+def final_frequencies(times, freqs):
+    """For every population: (generations ago when it was last alive, its last frequency)."""
+    result = {}
+    for name, f in freqs.items():
+        alive = [(t, x) for t, x in zip(times, f) if not math.isnan(x)]
+        if alive:
+            result[name] = alive[-1]
+    return result
+
+
+def run_demes_cli(args):
+    """Run a demes file from the command line (called by `python -m evosim --demes ...`)."""
+    graph = load_demography(args.demes)
+    times, freqs = simulate_demography(graph, p0=args.p0, seed=args.seed)
+
+    print(f"Simulated {len(times) - 1} generations of {args.demes}")
+    for name, (t, p) in final_frequencies(times, freqs).items():
+        when = "today" if t == 0 else f"at {t} generations ago (population ended)"
+        status = "fixed" if p == 1 else "lost" if p == 0 else "segregating"
+        print(f"{name}: frequency {p:.3f} {when} - {status}")
+
+    if not args.no_plot:
+        plot_demography(times, freqs, title=f"{args.demes} (p0 = {args.p0})", outfile=args.out)
+        if args.out:
+            print(f"Plot saved to {args.out}")

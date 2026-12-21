@@ -1,3 +1,4 @@
+"""Command-line interface: python -m evosim --N 100 --p0 0.5 ..."""
 import argparse
 
 from evosim.core import summarize, wright_fisher
@@ -8,8 +9,11 @@ def build_parser():
         prog="evosim",
         description="Wright-Fisher simulator of allele frequencies under genetic drift.",
     )
-    parser.add_argument("--N", type=int, required=True,
-                        help="population size (number of diploid individuals)")
+    # CHANGED: --N is no longer required, and --demes is new
+    parser.add_argument("--N", type=int,
+                        help="population size (number of diploid individuals); not needed with --demes")
+    parser.add_argument("--demes", type=str, default=None,
+                        help="path to a demes YAML file describing the demography")
     parser.add_argument("--p0", type=float, default=0.5,
                         help="initial allele frequency, between 0 and 1 (default 0.5)")
     parser.add_argument("--generations", type=int, default=100,
@@ -26,7 +30,16 @@ def build_parser():
 
 
 def main(argv=None):
-    args = build_parser().parse_args(argv)
+    # CHANGED: with --demes, run the demography; otherwise --N is needed
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.demes:
+        from evosim.demography import run_demes_cli
+        run_demes_cli(args)
+        return
+    if args.N is None:
+        parser.error("give --N (fixed population size) or --demes (a demes file)")
 
     trajectories = wright_fisher(
         N=args.N,

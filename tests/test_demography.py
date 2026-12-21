@@ -1,5 +1,9 @@
 import pytest
 import math
+import matplotlib
+matplotlib.use("Agg")
+
+from evosim.cli import main
 
 from evosim.demography import simulate_demography
 from evosim.demography import load_demography, size_at
@@ -61,3 +65,14 @@ def test_start_time_and_burn_in():
     assert len(freqs["pop"]) == 101
     times, freqs = simulate_demography(graph, 0.5, start_time=500, seed=1)
     assert len(freqs["pop"]) == 501
+def test_cli_runs_demes_file(capsys, tmp_path):
+    out = tmp_path / "demes.png"
+    main(["--demes", "examples/merge.yaml", "--seed", "2", "--out", str(out)])
+    text = capsys.readouterr().out
+    assert "C: frequency 0.520 today" in text
+    assert out.exists()
+
+
+def test_cli_still_needs_N_without_demes():
+    with pytest.raises(SystemExit):
+        main(["--replicates", "3"])
