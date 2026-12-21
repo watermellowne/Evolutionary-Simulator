@@ -63,6 +63,7 @@ def simulate_demography(graph, p0, start_time=None, burn_in=100, seed=None):
     import numpy as np
 
     from evosim.core import next_generation
+    from evosim.migration import apply_migration, apply_pulses
 
     if start_time is None:
         start_time = (oldest_event(graph) or 0) + burn_in
@@ -82,17 +83,24 @@ def simulate_demography(graph, p0, start_time=None, burn_in=100, seed=None):
 
     record()
     for t_new in times[1:]:
-        new_state = {}
+        # 1. the parents' gene pool of every deme alive in the new generation
+        pools = {}
         for deme in graph.demes:
             if not is_alive(deme, t_new):
                 continue
             if deme.name in state:
-                parents = state[deme.name]
+                pools[deme.name] = state[deme.name]
             else:
                 # a new deme (split or merge): its gene pool is a mix of its ancestors
-                parents = sum(prop * state[anc] for anc, prop in zip(deme.ancestors, deme.proportions))
-            new_state[deme.name] = next_generation(parents, size_at(deme, t_new), rng)
-        state = new_state
+                pools[deme.name] = sum(prop * state[anc] for anc, prop in zip(deme.ancestors, deme.proportions))
+
+        # 2. migrants move between gene pools
+        pools = apply_pulses(pools, graph, t_new)
+        pools = apply_migration(pools, graph, t_new)
+
+        # 3. Wright-Fisher sampling in each deme
+        state = {name: next_generation(pool, size_at(graph[name], t_new), rng)
+                 for name, pool in pools.items()}
         record()
 
     return times, freqs

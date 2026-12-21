@@ -1,0 +1,26 @@
+description: >
+  An ancestral population splits into A and B 500 generations ago. Each
+  generation 1% of B are migrants from A and 1% of A are migrants from B.
+  20 generations ago a one-off pulse replaces 30% of B with migrants from A.
+time_units: generations
+demes:
+  - name: ancestral
+    epochs:
+      - end_time: 500
+        start_size: 1000
+  - name: A
+    ancestors: [ancestral]
+    epochs:
+      - start_size: 500
+  - name: B
+    ancestors: [ancestral]
+    epochs:
+      - start_size: 500
+migrations:
+  - demes: [A, B]
+    rate: 0.01
+pulses:
+  - sources: [A]
+    dest: B
+    time: 20
+    proportions: [0.3]
