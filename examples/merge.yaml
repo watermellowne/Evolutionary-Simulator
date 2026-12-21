@@ -1,0 +1,25 @@
+description: >
+  An ancestral population splits into A and B 300 generations ago. They evolve
+  separately, then merge 50 generations ago into C (60% from A, 40% from B).
+time_units: generations
+demes:
+  - name: ancestral
+    epochs:
+      - end_time: 300
+        start_size: 1000
+  - name: A
+    ancestors: [ancestral]
+    epochs:
+      - end_time: 50
+        start_size: 300
+  - name: B
+    ancestors: [ancestral]
+    epochs:
+      - end_time: 50
+        start_size: 300
+  - name: C
+    ancestors: [A, B]
+    proportions: [0.6, 0.4]
+    start_time: 50
+    epochs:
+      - start_size: 1000

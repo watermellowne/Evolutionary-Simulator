@@ -1,0 +1,18 @@
+description: >
+  An ancestral population of 1000 splits into two populations 200 generations
+  ago: A (constant size 500) and B (grows from 200 to 2000).
+time_units: generations
+demes:
+  - name: ancestral
+    epochs:
+      - end_time: 200
+        start_size: 1000
+  - name: A
+    ancestors: [ancestral]
+    epochs:
+      - start_size: 500
+  - name: B
+    ancestors: [ancestral]
+    epochs:
+      - start_size: 200
+        end_size: 2000
