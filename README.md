@@ -11,6 +11,9 @@ merges and migration, read from a file in the standard
 [demes format](https://popsim-consortium.github.io/demes-spec-docs/main/introduction.html)
 (section 6), and follow several alleles at once with mutation and selection (section 7).
 
+**Repository:** https://codeberg.org/farahamed/Evolutionary-Simulator
+(mirror on GitHub: https://github.com/watermellowne/Evolutionary-Simulator)
+
 ---
 
 ## 1. Installation
@@ -21,6 +24,7 @@ You need **Python 3.9 or newer** and **git**.
 
 ```bash
 pip install git+https://github.com/watermellowne/Evolutionary-Simulator
+pip install git+https://codeberg.org/farahamed/Evolutionary-Simulator
 ```
 
 This installs `evosim` and everything it needs (numpy, matplotlib, demes, pyyaml) and creates
