@@ -1,0 +1,22 @@
+# Alleles for examples/migration.yaml (populations: ancestral, A, B).
+# start_time is in generations ago, like times in demes files.
+# frequency is the allele's frequency in its population when it appears
+# (leave it out to start from a single new copy, 1 / 2N).
+alleles:
+  - name: beneficial
+    population: A
+    start_time: 400
+    frequency: 0.05
+    s: 0.02            # beneficial: 2% fitness advantage
+  - name: neutral
+    population: B
+    start_time: 400
+    frequency: 0.05
+    s: 0.0
+  - name: deleterious
+    population: A
+    start_time: 450
+    frequency: 0.05
+    s: -0.01           # deleterious: 1% fitness cost
+    mu_forward: 1.0e-4 # new copies keep arising from the wild type
+    mu_back: 0.0

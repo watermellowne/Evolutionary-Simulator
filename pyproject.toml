@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=1.22",
     "matplotlib>=3.5",
     "demes>=0.2",
+    "pyyaml>=5.1",
 ]
 
 [project.optional-dependencies]

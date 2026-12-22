@@ -14,6 +14,8 @@ def build_parser():
                         help="population size (number of diploid individuals); not needed with --demes")
     parser.add_argument("--demes", type=str, default=None,
                         help="path to a demes YAML file describing the demography")
+    parser.add_argument("--alleles", type=str, default=None,
+                        help="path to an alleles YAML file (start time, population, s, mutation); needs --demes")
     parser.add_argument("--p0", type=float, default=0.5,
                         help="initial allele frequency, between 0 and 1 (default 0.5)")
     parser.add_argument("--generations", type=int, default=100,
@@ -33,6 +35,13 @@ def main(argv=None):
     # CHANGED: with --demes, run the demography; otherwise --N is needed
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.alleles:
+        if not args.demes:
+            parser.error("--alleles needs --demes (use examples/constant.yaml for one population)")
+        from evosim.alleles import run_alleles_cli
+        run_alleles_cli(args)
+        return
 
     if args.demes:
         from evosim.demography import run_demes_cli
