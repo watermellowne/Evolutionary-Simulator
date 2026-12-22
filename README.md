@@ -9,13 +9,27 @@ allele was **fixed** (reached frequency 1) or **lost** (reached frequency 0).
 It can also simulate several populations whose sizes change over time, with splits,
 merges and migration, read from a file in the standard
 [demes format](https://popsim-consortium.github.io/demes-spec-docs/main/introduction.html)
-(section 6).
+(section 6), and follow several alleles at once with mutation and selection (section 7).
 
 ---
 
 ## 1. Installation
 
 You need **Python 3.9 or newer** and **git**.
+
+### Install the package with pip
+
+```bash
+pip install git+https://github.com/watermellowne/Evolutionary-Simulator
+```
+
+This installs `evosim` and everything it needs (numpy, matplotlib, demes, pyyaml) and creates
+the `evosim` command, so `evosim --N 10 --seed 42` works from any folder. Use a virtual
+environment (below) if you do not want to install into your system Python.
+
+To run the worked examples and the tests you also need the repository itself (the
+`examples/` and `tests/` folders), so the steps below clone it and install it from the
+local copy.
 
 ### Windows (PowerShell)
 
@@ -24,7 +38,7 @@ git clone <repository URL>
 cd <repository folder>
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install numpy matplotlib demes pytest
+pip install -e ".[test]"
 ```
 
 If activation fails with *"running scripts is disabled on this system"*, run this once and
@@ -41,11 +55,13 @@ git clone <repository URL>
 cd <repository folder>
 python3 -m venv .venv
 source .venv/bin/activate
-pip install numpy matplotlib demes pytest
+pip install -e ".[test]"
 ```
 
-When the environment is active your prompt starts with `(.venv)`. Run every command below
-from the repository folder with the environment active.
+`pip install -e ".[test]"` installs the package and its dependencies, plus pytest for the
+tests. When the environment is active your prompt starts with `(.venv)`. Run every command
+below from the repository folder with the environment active. `python -m evosim ...` and
+`evosim ...` do the same thing.
 
 ---
 
@@ -80,6 +96,7 @@ Because `--seed 42` is set, you get exactly these numbers on any computer.
 |---|---|---|
 | `--N` | Population size: number of diploid individuals (2N gene copies). Required unless `--demes` is given | – |
 | `--demes` | Run a demes file instead of a single population (section 6) | – |
+| `--alleles` | Alleles file with start times, selection and mutation; needs `--demes` (section 7) | – |
 | `--p0` | Initial allele frequency, between 0 and 1 | `0.5` |
 | `--generations` | Maximum number of generations to simulate | `100` |
 | `--replicates` | Number of independent runs | `1` |
@@ -360,7 +377,176 @@ the same result every time.
 
 ---
 
-## 7. Running the tests
+## 7. Multiple alleles, mutation and selection
+
+With an **alleles file** you can follow several alleles at once, each appearing at a
+chosen time in a chosen population, with its own selection coefficient and mutation rates.
+Alleles are simulated through a demes demography, so `--alleles` is always used together
+with `--demes`. For a single population of fixed size, use `examples/constant.yaml`.
+
+### 7.1 Running it
+
+```bash
+python -m evosim --demes examples/migration.yaml --alleles examples/alleles.yaml --seed 1
+```
+
+Output:
+
+```
+Simulated 600 generations of examples/migration.yaml with 3 allele(s)
+ancestral (500 generations ago (population ended)): beneficial 0.000, neutral 0.000, deleterious 0.000, wild type 1.000
+A (today): beneficial 0.997, neutral 0.000, deleterious 0.000, wild type 0.003
+B (today): beneficial 0.940, neutral 0.000, deleterious 0.000, wild type 0.060
+```
+
+For every population the simulator prints the frequency of every allele, and of the wild
+type, in the last generation in which the population existed. The plot has one panel per
+population and one line per allele.
+
+In this example the beneficial allele appears in A 400 generations ago, spreads into B
+through migration and almost fixes in both. The neutral and deleterious alleles are lost.
+
+### 7.2 The alleles file
+
+`examples/alleles.yaml`:
+
+```yaml
+alleles:
+  - name: beneficial
+    population: A
+    start_time: 400
+    frequency: 0.05
+    s: 0.02
+  - name: neutral
+    population: B
+    start_time: 400
+    frequency: 0.05
+    s: 0.0
+  - name: deleterious
+    population: A
+    start_time: 450
+    frequency: 0.05
+    s: -0.01
+    mu_forward: 1.0e-4
+    mu_back: 0.0
+```
+
+| Field | Meaning | Default |
+|---|---|---|
+| `name` | Name of the allele (must be unique) | required |
+| `population` | Population (deme name in the demes file) where the allele first appears | required |
+| `start_time` | When it appears, in generations ago (like times in demes files) | required |
+| `frequency` | Its frequency in that population when it appears | one new copy, 1/(2N) |
+| `s` | Selection coefficient: `> 0` beneficial, `0` neutral, `< 0` deleterious | `0` |
+| `mu_forward` | Mutation rate wild type → this allele, per gene copy per generation | `0` |
+| `mu_back` | Mutation rate this allele → wild type, per gene copy per generation | `0` |
+
+Everything that is not one of the listed alleles is the **wild type** (fitness 1). The
+simulator checks that each allele's population exists at its start time, and stops with an
+error message if it does not.
+
+### 7.3 Worked examples
+
+**Selection on a single population.** Make a file `one_pop_alleles.yaml`:
+
+```yaml
+alleles:
+  - {name: beneficial, population: pop, start_time: 50, frequency: 0.1, s: 0.05}
+  - {name: neutral, population: pop, start_time: 50, frequency: 0.1, s: 0.0}
+  - {name: deleterious, population: pop, start_time: 50, frequency: 0.1, s: -0.05}
+```
+
+and run it on the constant population of 1000:
+
+```bash
+python -m evosim --demes examples/constant.yaml --alleles one_pop_alleles.yaml --seed 1
+```
+
+All three alleles start at 10%, 50 generations ago. With seed 1 the last line is
+`pop (today): beneficial 0.680, neutral 0.036, deleterious 0.001, wild type 0.283`. The
+beneficial allele rises and the deleterious one almost disappears. The neutral one also
+declines, because the beneficial allele raises the mean fitness $\bar w$, so the neutral
+allele (like the wild type) loses ground relative to it. Try different seeds and `s` values.
+
+**A new mutation.** Leave out `frequency` and the allele starts as a single new copy,
+1/(2N). Most single copies are lost by drift, even beneficial ones: a new beneficial
+mutation fixes with probability of only about 2s (Haldane, 1927).
+
+**Recurrent mutation.** Set `mu_forward` and the allele keeps being created from the wild
+type after its start time. With selection against it, it stays at a low frequency, around
+`mu_forward / |s|` (mutation–selection balance).
+
+### 7.4 Using it from Python
+
+```python
+from evosim.demography import load_demography
+from evosim.alleles import Allele, load_alleles, simulate_alleles, plot_alleles
+
+graph = load_demography("examples/migration.yaml")
+alleles = load_alleles("examples/alleles.yaml")
+# or: alleles = [Allele(name="x", population="A", start_time=400, frequency=0.05, s=0.02)]
+times, freqs, names = simulate_alleles(graph, alleles, seed=1)
+# freqs["A"] has one row per generation and one column per allele (wild type last)
+plot_alleles(times, freqs, names, outfile="alleles.png")
+```
+
+| Function | What it does |
+|---|---|
+| `load_alleles(path)` | Reads an alleles YAML file |
+| `simulate_alleles(graph, alleles, start_time=None, burn_in=100, seed=None)` | Runs all alleles through the demography |
+| `plot_alleles(times, freqs, names, title, outfile=None)` | One panel per population, one line per allele |
+| `apply_selection(freqs, s)` | Selection step (`evosim/selection.py`) |
+| `apply_mutation(freqs, mu_forward, mu_back)` | Mutation step (`evosim/mutation.py`) |
+
+### 7.5 Equations for alleles, mutation and selection
+
+Frequencies in each population are a vector $(p_1, \dots, p_k, p_{wt})$: one entry per
+allele and the wild type last. They always sum to 1.
+
+**Order of events in each generation** (from time $t+1$ to time $t$):
+
+1. **Parents' gene pool**, including splits and merges (section 6.5).
+2. **New alleles.** If allele $i$ appears at time $t$ in population $d$ with frequency $f$
+   (default $f = 1/2N$), every frequency in $d$ is scaled down and $f$ is added to allele $i$:
+   $$p_j' = (1 - f)\,p_j \ \text{ for all } j, \qquad p_i' = (1 - f)\,p_i + f$$
+3. **Pulses and migration** (section 6.5).
+4. **Mutation.** With $u_i$ = rate wild type → allele $i$ and $v_i$ = rate allele $i$ →
+   wild type, per gene copy per generation:
+   $$p_i' = p_i\,(1 - v_i) + p_{wt}\,u_i, \qquad p_{wt}' = p_{wt}\Big(1 - \sum_i u_i\Big) + \sum_i p_i\,v_i$$
+   Forward mutation to allele $i$ only happens once allele $i$ has appeared (after its
+   `start_time`).
+5. **Selection.** Each allele has fitness $w_i = 1 + s_i$ (the wild type has $w = 1$).
+   Frequencies are weighted by fitness and normalised:
+   $$p_i' = \frac{p_i\,w_i}{\bar w}, \qquad \bar w = \sum_j p_j\,w_j$$
+   So, in the gene pool that the next generation is drawn from, a beneficial allele
+   ($s > 0$) is over-represented, a neutral allele ($s = 0$) keeps its share apart from the
+   change in $\bar w$, and a deleterious allele ($s < 0$) is under-represented. This is
+   genic (haploid) selection: each gene copy's fitness counts on its own.
+6. **Wright–Fisher sampling** with the population's size $N(t)$ (section 5):
+   $X \sim \text{Multinomial}(2N(t);\ p')$, new frequencies $= X / 2N(t)$.
+
+### 7.6 Choosing selection coefficients and mutation rates
+
+- **Beneficial alleles:** strong positive selection in humans has $s$ of about 0.01–0.1.
+  The best-known example, lactase persistence (the ability to digest milk as an adult), was
+  estimated at $s \approx 0.014$–$0.15$ in people of northern European ancestry and
+  $0.09$–$0.19$ in Scandinavians (Bersaglieri et al., 2004). The example file uses
+  $s = 0.02$.
+- **Deleterious alleles:** most new mutations that change a protein are deleterious, with
+  $s$ ranging from about $-10^{-4}$ (nearly neutral) to below $-0.01$ (strongly
+  deleterious) (Eyre-Walker & Keightley, 2007). The example file uses $s = -0.01$.
+- **Neutral alleles:** $s = 0$. Under drift alone such an allele fixes with probability
+  equal to its starting frequency (section 5).
+- **Mutation rates:** the real human rate is about $2.5 \times 10^{-8}$ per site per
+  generation (Nachman & Crowell, 2000). The example uses $10^{-4}$ so that the effect of
+  mutation is visible within a few hundred generations.
+
+A useful rule of thumb: selection beats drift when $|s|$ is much larger than $1/(2N)$.
+Below that, the allele behaves almost like a neutral one.
+
+---
+
+## 8. Running the tests
 
 ```bash
 python -m pytest -q
@@ -376,10 +562,16 @@ All tests should pass. They check:
   sizes, split and merged populations appear and disappear at the right times, the
   migration and pulse formulas, migration keeps populations similar, reproducibility with a
   seed, and the `--demes` command-line option.
+- **Alleles** (`test_selection_mutation.py`, `test_alleles.py`): the selection and mutation
+  formulas, beneficial > neutral > deleterious after selection, a beneficial allele fixes
+  more often than a neutral one and a deleterious one less often, frequencies always sum to
+  1, an allele appears only at its start time and in its population, no mutation before
+  the start time, a wrong population gives an error, reproducibility with a seed, and the
+  `--alleles` command-line option.
 
 ---
 
-## 8. Project structure
+## 9. Project structure
 
 ```
 evosim/
@@ -390,18 +582,38 @@ evosim/
   cli.py           # command-line options
   demography.py    # demes files: sizes, splits, merges, simulation, plot
   migration.py     # continuous migration and pulses
+  alleles.py       # several alleles: start time, population, simulation, plot
+  mutation.py      # mutation to and from the wild type
+  selection.py     # selection (fitness 1 + s)
 examples/
-  constant.yaml  growth.yaml  split.yaml  merge.yaml  migration.yaml
+  constant.yaml  growth.yaml  split.yaml  merge.yaml  migration.yaml   # demes files
+  alleles.yaml                                                          # alleles file
 tests/
   test_core.py  test_plotting.py  test_cli.py  test_demography.py  test_migration.py
+  test_selection_mutation.py  test_alleles.py
+pyproject.toml     # packaging: dependencies and the evosim command
 ```
 
 ---
 
 ## References
 
+Bersaglieri, T., Sabeti, P. C., Patterson, N., et al. (2004). Genetic signatures of strong
+recent positive selection at the lactase gene. *American Journal of Human Genetics*, 74(6),
+1111–1120. https://doi.org/10.1086/421051
+
+Eyre-Walker, A., & Keightley, P. D. (2007). The distribution of fitness effects of new
+mutations. *Nature Reviews Genetics*, 8(8), 610–618. https://doi.org/10.1038/nrg2146
+
 Gower, G., Ragsdale, A. P., et al. (2022). Demes: a standard format for demographic models.
 *Genetics*, 222(3), iyac131.
 
 Kimura, M. (1962). On the probability of fixation of mutant genes in a population.
 *Genetics*, 47(6), 713–719.
+
+Haldane, J. B. S. (1927). A mathematical theory of natural and artificial selection, part V:
+selection and mutation. *Mathematical Proceedings of the Cambridge Philosophical Society*,
+23(7), 838–844.
+
+Nachman, M. W., & Crowell, S. L. (2000). Estimate of the mutation rate per nucleotide in
+humans. *Genetics*, 156(1), 297–304.
