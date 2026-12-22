@@ -596,6 +596,100 @@ pyproject.toml     # packaging: dependencies and the evosim command
 
 ---
 
+## 10. Hardware-optimised code (AVX2)
+
+### 10.1 What is optimised
+
+When many replicates are simulated together, every generation applies **mutation and
+selection** (section 7.5) to every replicate before sampling. This is pure arithmetic and is
+the same for every replicate, so it can use the CPU's **SIMD** instructions: one instruction
+works on several numbers at once.
+
+`evosim/_simd.c` is a small C extension with two versions of this step:
+
+- **scalar** (plain C): one replicate at a time.
+- **AVX2** (x86 intrinsics such as `_mm256_mul_pd`, `_mm256_add_pd`, `_mm256_div_pd`): a
+  256-bit register holds 4 doubles, so **4 replicates are processed per instruction**.
+
+The frequencies are stored as a `(K, R)` array (alleles × replicates), so the 4 replicates
+an AVX2 instruction needs are next to each other in memory.
+
+### 10.2 Same results as the plain version
+
+Both versions do **exactly the same floating-point operations in the same order** for every
+replicate: sums are taken allele by allele, and no fused multiply-add is used (compiled with
+`-ffp-contract=off` / `/fp:precise`). Addition, multiplication and division follow the IEEE
+754 standard in both SSE/scalar and AVX2, so the results are **bit-for-bit identical**.
+The pure NumPy version (`step_numpy` in `evosim/fast.py`) does the same operations too. The
+random sampling is done by NumPy and is the same for every backend, so for the same seed all
+backends give identical simulations. `tests/test_fast.py` checks this with `np.array_equal`.
+
+### 10.3 Machines without AVX2
+
+- The C extension is **optional**: if there is no C compiler, `pip install` still succeeds
+  and `evosim.fast` uses the NumPy version.
+- The AVX2 code is only **called** after checking at run time that the CPU and operating
+  system support AVX2 (`cpuid` / `__builtin_cpu_supports`). Otherwise the scalar C code runs.
+- On non-x86 machines (for example ARM) only the scalar C code is compiled.
+
+`python -c "from evosim import fast; print(fast.available_backends())"` shows what your
+machine can use, e.g. `['numpy', 'scalar', 'avx2']`.
+
+### 10.4 Using it
+
+```python
+from evosim import fast
+
+final = fast.simulate_batch(
+    N=1000, p0=[0.1, 0.05, 0.85], s=[0.02, -0.01, 0.0],     # 2 alleles + wild type (last)
+    generations=100, replicates=20000,
+    mu_forward=[1e-4, 1e-4], mu_back=[0.0, 0.0], seed=1,
+    backend="avx2",            # or "scalar" or "numpy"; default = fastest available
+)
+# final has shape (3, 20000): final frequencies of every allele in every replicate
+print(final[0].mean())         # average final frequency of the beneficial allele
+```
+
+### 10.5 Benchmark
+
+```bash
+python benchmarks/benchmark.py
+```
+
+The benchmark runs the mutation + selection step on 4 alleles × 1,000,000 replicates with
+every backend (best of 10 runs), then a whole simulation (20,000 replicates × 100
+generations), and checks that all backends give identical results.
+
+**Results** on our machine (best of 10 runs for the step, best of 3 for the whole simulation):
+
+| Mutation + selection step (4 alleles × 1,000,000 replicates) | Time | Speed-up |
+|---|---|---|
+| NumPy (original Python version) | 115.53 ms | – |
+| Plain C, one replicate at a time (non-optimised) | 16.32 ms | 7.1× vs NumPy |
+| **AVX2, 4 replicates per instruction (optimised)** | **9.76 ms** | **1.7× vs plain C, 11.8× vs NumPy** |
+
+| Whole simulation (20,000 replicates × 100 generations) | Time |
+|---|---|
+| NumPy | 0.439 s |
+| Plain C | 0.368 s |
+| AVX2 | 0.364 s (1.01× vs plain C) |
+
+All backends gave **identical results** (`Identical results for every backend: True`).
+
+**Hardware:** Intel64 Family 6 Model 158 Stepping 13 (GenuineIntel, 9th-generation Intel
+Core, CPU_NAME_HERE), Windows 11, Python 3.12.10, NumPy 2.5.5, compiled with Microsoft
+Visual C++.
+
+**Interpretation.** For the step itself, AVX2 is 1.7× faster than the same algorithm in
+plain C, and 11.8× faster than the original NumPy version. The AVX2 speed-up is below the
+theoretical 4× because the step is limited by memory traffic (each value is loaded and
+stored several times) and by the division, which is slow even in AVX2. For a whole
+simulation the gain is small (1.01×), because most of the time is spent in the random
+multinomial sampling, which NumPy does and which must stay the same for every backend so
+that the results are identical.
+
+---
+
 ## References
 
 Bersaglieri, T., Sabeti, P. C., Patterson, N., et al. (2004). Genetic signatures of strong
@@ -617,3 +711,4 @@ selection and mutation. *Mathematical Proceedings of the Cambridge Philosophical
 
 Nachman, M. W., & Crowell, S. L. (2000). Estimate of the mutation rate per nucleotide in
 humans. *Genetics*, 156(1), 297–304.
+
